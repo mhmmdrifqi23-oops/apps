@@ -1,0 +1,6 @@
+{
+  "name": "KasKaki",
+  "description": "Aplikasi manajemen kas, pembagian hasil partner, rekap mingguan, dan cetak resi PDF untuk bengkel spesialis kaki-kaki mobil.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

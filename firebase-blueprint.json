@@ -1,0 +1,167 @@
+{
+  "entities": {
+    "WorkshopProfile": {
+      "title": "WorkshopProfile",
+      "description": "Workshop identity and default revenue split preferences owned by a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID owning this workshop profile."
+        },
+        "workshopName": {
+          "type": "string",
+          "description": "Workshop display name printed on customer receipts."
+        },
+        "workshopAddress": {
+          "type": "string",
+          "description": "Optional workshop street address printed on customer receipts."
+        },
+        "workshopPhone": {
+          "type": "string",
+          "description": "Optional workshop phone number printed on customer receipts."
+        },
+        "defaultMySharePercent": {
+          "type": "integer",
+          "description": "Default personal revenue share percentage (0 to 100)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "workshopName",
+        "defaultMySharePercent",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkshopTransaction": {
+      "title": "WorkshopTransaction",
+      "description": "Undercarriage workshop cash ledger entry with sparepart breakdown, allocations, and partner revenue split.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID owning this transaction."
+        },
+        "receiptNumber": {
+          "type": "string",
+          "description": "Customer-facing receipt number."
+        },
+        "customerOrPlate": {
+          "type": "string",
+          "description": "Vehicle license plate or customer name."
+        },
+        "serviceDescription": {
+          "type": "string",
+          "description": "Description of suspension/undercarriage repair work."
+        },
+        "grossAmount": {
+          "type": "integer",
+          "description": "Gross payment received from customer in IDR."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["CASH", "QRIS"],
+          "description": "Payment method selected by customer."
+        },
+        "inputBy": {
+          "type": "string",
+          "enum": ["SAYA", "PARTNER"],
+          "description": "Who recorded the transaction."
+        },
+        "parts": {
+          "type": "array",
+          "description": "Bounded list (max 25) of sparepart items used in this service."
+        },
+        "totalPartsCost": {
+          "type": "integer",
+          "description": "Sum of buyPrice for all BUY_NEW sparepart items."
+        },
+        "kioskFee": {
+          "type": "integer",
+          "description": "Allocation for workshop kiosk cash in IDR."
+        },
+        "workerShare": {
+          "type": "integer",
+          "description": "Worker/mechanic wage allocation in IDR."
+        },
+        "netProfit": {
+          "type": "integer",
+          "description": "Net profit: grossAmount - totalPartsCost - kioskFee - workerShare."
+        },
+        "mySharePercent": {
+          "type": "integer",
+          "description": "Personal share percentage (0 to 100)."
+        },
+        "myShareAmount": {
+          "type": "integer",
+          "description": "Personal share amount in IDR."
+        },
+        "partnerShareAmount": {
+          "type": "integer",
+          "description": "Partner share amount in IDR."
+        },
+        "settlementStatus": {
+          "type": "string",
+          "enum": ["PENDING", "SETTLED"],
+          "description": "Partner payout settlement status."
+        },
+        "transactionDateMillis": {
+          "type": "integer",
+          "description": "Epoch milliseconds of the transaction date for weekly Monday-Sunday grouping."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "receiptNumber",
+        "customerOrPlate",
+        "serviceDescription",
+        "grossAmount",
+        "paymentMethod",
+        "inputBy",
+        "parts",
+        "totalPartsCost",
+        "kioskFee",
+        "workerShare",
+        "netProfit",
+        "mySharePercent",
+        "myShareAmount",
+        "partnerShareAmount",
+        "settlementStatus",
+        "transactionDateMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/WorkshopProfile" },
+      "description": "Per-user workshop profile and default split configuration."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/WorkshopTransaction" },
+      "description": "Per-user workshop transactions and partner settlement ledger."
+    }
+  }
+}

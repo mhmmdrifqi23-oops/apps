@@ -1,0 +1,124 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidWorkshopProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.workshopName is string && data.workshopName.size() >= 1 && data.workshopName.size() <= 80 &&
+             (!('workshopAddress' in data) || (data.workshopAddress is string && data.workshopAddress.size() <= 160)) &&
+             (!('workshopPhone' in data) || (data.workshopPhone is string && data.workshopPhone.size() <= 40)) &&
+             data.defaultMySharePercent is int && data.defaultMySharePercent >= 0 && data.defaultMySharePercent <= 100 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTransaction(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.receiptNumber is string && data.receiptNumber.size() >= 1 && data.receiptNumber.size() <= 40 &&
+             data.customerOrPlate is string && data.customerOrPlate.size() >= 1 && data.customerOrPlate.size() <= 80 &&
+             data.serviceDescription is string && data.serviceDescription.size() >= 1 && data.serviceDescription.size() <= 240 &&
+             data.grossAmount is int && data.grossAmount >= 0 && data.grossAmount <= 1000000000 &&
+             data.paymentMethod in ['CASH', 'QRIS'] &&
+             data.inputBy in ['SAYA', 'PARTNER'] &&
+             data.parts is list && data.parts.size() <= 25 && (data.parts.size() == 0 || data.parts[0] is map) &&
+             data.totalPartsCost is int && data.totalPartsCost >= 0 && data.totalPartsCost <= 1000000000 &&
+             data.kioskFee is int && data.kioskFee >= 0 && data.kioskFee <= 1000000000 &&
+             data.workerShare is int && data.workerShare >= 0 && data.workerShare <= 1000000000 &&
+             data.netProfit is int && data.netProfit >= -1000000000 && data.netProfit <= 1000000000 &&
+             data.mySharePercent is int && data.mySharePercent >= 0 && data.mySharePercent <= 100 &&
+             data.myShareAmount is int && data.myShareAmount >= -1000000000 && data.myShareAmount <= 1000000000 &&
+             data.partnerShareAmount is int && data.partnerShareAmount >= -1000000000 && data.partnerShareAmount <= 1000000000 &&
+             data.settlementStatus in ['PENDING', 'SETTLED'] &&
+             data.transactionDateMillis is int && data.transactionDateMillis > 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'workshopName', 'defaultMySharePercent', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'workshopName', 'workshopAddress', 'workshopPhone', 'defaultMySharePercent', 'createdAt', 'updatedAt']) &&
+                       isValidWorkshopProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidWorkshopProfile(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['workshopName', 'workshopAddress', 'workshopPhone', 'defaultMySharePercent', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /transactions/{transactionId} {
+        allow get: if isOwner(userId) && isValidId(transactionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(transactionId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'receiptNumber', 'customerOrPlate', 'serviceDescription',
+                           'grossAmount', 'paymentMethod', 'inputBy', 'parts', 'totalPartsCost',
+                           'kioskFee', 'workerShare', 'netProfit', 'mySharePercent',
+                           'myShareAmount', 'partnerShareAmount', 'settlementStatus',
+                           'transactionDateMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'receiptNumber', 'customerOrPlate', 'serviceDescription',
+                           'grossAmount', 'paymentMethod', 'inputBy', 'parts', 'totalPartsCost',
+                           'kioskFee', 'workerShare', 'netProfit', 'mySharePercent',
+                           'myShareAmount', 'partnerShareAmount', 'settlementStatus',
+                           'transactionDateMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTransaction(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(transactionId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTransaction(incoming()) && (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['settlementStatus', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'receiptNumber', 'customerOrPlate', 'serviceDescription',
+                             'grossAmount', 'paymentMethod', 'inputBy', 'parts', 'totalPartsCost',
+                             'kioskFee', 'workerShare', 'netProfit', 'mySharePercent',
+                             'myShareAmount', 'partnerShareAmount', 'settlementStatus',
+                             'transactionDateMillis', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(transactionId);
+      }
+    }
+  }
+}
