@@ -51,7 +51,8 @@ enum class SettlementStatus(val label: String) {
 data class PartItem(
     val name: String = "",
     val sourceType: String = PartSourceType.STOCK.name,
-    val buyPrice: Long = 0L
+    val buyPrice: Long = 0L,
+    val customerPrice: Long = 0L
 ) {
     fun sourceEnum(): PartSourceType = PartSourceType.fromRaw(sourceType)
     fun effectiveCost(): Long = if (sourceEnum() == PartSourceType.BUY_NEW) buyPrice.coerceAtLeast(0L) else 0L
@@ -61,14 +62,18 @@ data class DraftPartItem(
     val localId: String,
     val name: String = "",
     val sourceType: PartSourceType = PartSourceType.STOCK,
-    val buyPriceText: String = ""
+    val buyPriceText: String = "",
+    val customerPriceText: String = ""
 ) {
     fun parsedBuyPrice(): Long =
         if (sourceType == PartSourceType.BUY_NEW) {
-            buyPriceText.filter { it.isDigit() }.toLongOrNull() ?: 0L
+            buyPriceText.filter { it.isDigit() }.take(10).toLongOrNull() ?: 0L
         } else {
             0L
         }
+
+    fun parsedCustomerPrice(): Long =
+        customerPriceText.filter { it.isDigit() }.take(10).toLongOrNull() ?: 0L
 }
 
 @Keep
@@ -92,11 +97,13 @@ data class WorkshopTransaction(
     val receiptNumber: String = "",
     val customerOrPlate: String = "",
     val serviceDescription: String = "",
+    val serviceFee: Long = 0L,
     val grossAmount: Long = 0L,
     val paymentMethod: String = PaymentMethod.CASH.name,
     val inputBy: String = InputBy.SAYA.name,
     val parts: List<PartItem> = emptyList(),
     val totalPartsCost: Long = 0L,
+    val totalCustomerPartsPrice: Long = 0L,
     val kioskFee: Long = 0L,
     val workerShare: Long = 0L,
     val netProfit: Long = 0L,
@@ -104,6 +111,7 @@ data class WorkshopTransaction(
     val myShareAmount: Long = 0L,
     val partnerShareAmount: Long = 0L,
     val settlementStatus: String = SettlementStatus.PENDING.name,
+    val proofImageBase64: String = "",
     val transactionDateMillis: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -111,22 +119,29 @@ data class WorkshopTransaction(
     fun paymentMethodEnum(): PaymentMethod = PaymentMethod.fromRaw(paymentMethod)
     fun inputByEnum(): InputBy = InputBy.fromRaw(inputBy)
     fun settlementStatusEnum(): SettlementStatus = SettlementStatus.fromRaw(settlementStatus)
+    fun hasProofImage(): Boolean = proofImageBase64.isNotBlank()
 }
 
 data class TransactionDraft(
     val customerOrPlate: String = "",
     val serviceDescription: String = "",
+    val serviceFeeText: String = "",
     val grossAmountText: String = "",
+    val autoSyncGross: Boolean = true,
     val paymentMethod: PaymentMethod = PaymentMethod.CASH,
     val inputBy: InputBy = InputBy.SAYA,
     val parts: List<DraftPartItem> = listOf(DraftPartItem(localId = "part_1")),
     val kioskFeeText: String = "0",
     val workerShareText: String = "0",
     val mySharePercent: Int = 50,
-    val settlementStatus: SettlementStatus = SettlementStatus.PENDING
+    val settlementStatus: SettlementStatus = SettlementStatus.PENDING,
+    val proofImageBase64: String = ""
 )
 
 data class SplitCalculation(
+    val totalCustomerPartsPrice: Long,
+    val serviceFee: Long,
+    val calculatedItemizedTotal: Long,
     val grossAmount: Long,
     val totalPartsCost: Long,
     val kioskFee: Long,

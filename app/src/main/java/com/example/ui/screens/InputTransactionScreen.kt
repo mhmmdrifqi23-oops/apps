@@ -1,7 +1,15 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +32,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Engineering
@@ -32,6 +42,7 @@ import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
@@ -39,6 +50,8 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -58,14 +71,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import com.example.data.model.DraftPartItem
 import com.example.data.model.InputBy
 import com.example.data.model.PartSourceType
@@ -74,8 +94,10 @@ import com.example.data.model.SettlementStatus
 import com.example.data.model.SplitCalculation
 import com.example.data.model.TransactionDraft
 import com.example.data.model.WorkshopTransaction
+import com.example.data.util.ImageProofUtils
 import com.example.data.util.formatRupiah
 import com.example.data.util.parseDigitsOnly
+import com.example.data.util.rememberDecodedProofBitmap
 import com.example.ui.components.OptionToggleButton
 import com.example.ui.components.QuickPresetChip
 import com.example.ui.components.RupiahSummaryRow
@@ -84,16 +106,12 @@ import com.example.ui.components.StatusBadge
 import com.example.ui.theme.BuyOrange
 import com.example.ui.theme.BuyOrangeBg
 import com.example.ui.theme.CashGreen
-import com.example.ui.theme.CashGreenBg
-import com.example.ui.theme.MonoAmountLarge
-import com.example.ui.theme.MonoAmountMedium
 import com.example.ui.theme.PartnerPendingAmber
-import com.example.ui.theme.PartnerPendingBg
 import com.example.ui.theme.QrisBlue
-import com.example.ui.theme.QrisBlueBg
 import com.example.ui.theme.StockTeal
 import com.example.ui.theme.StockTealBg
 import com.example.ui.viewmodel.KasKakiViewModel
+import kotlinx.coroutines.launch
 
 private val SERVICE_PRESETS = listOf(
     "Tie Rod",
@@ -106,6 +124,14 @@ private val SERVICE_PRESETS = listOf(
     "Link Stabilizer",
     "Karet Support",
     "Spooring & Balancing"
+)
+
+private val SERVICE_FEE_PRESETS = listOf(
+    50_000L to "50rb",
+    100_000L to "100rb",
+    150_000L to "150rb",
+    200_000L to "200rb",
+    300_000L to "300rb"
 )
 
 private val GROSS_PRESETS = listOf(
@@ -154,8 +180,8 @@ fun InputTransactionScreen(
                         label = lastAutoSaveLabel,
                         onReset = { viewModel.resetDraftToDefault() }
                     )
-                    CustomerAndPaymentCard(draft = draft, viewModel = viewModel)
-                    SparepartsCard(draft = draft, totalPartsCost = splitCalculation.totalPartsCost, viewModel = viewModel)
+                    CustomerAndPaymentCard(draft = draft, calc = splitCalculation, viewModel = viewModel)
+                    SparepartsCard(draft = draft, calc = splitCalculation, viewModel = viewModel)
                     AllocationsCard(draft = draft, viewModel = viewModel)
                     Spacer(modifier = Modifier.height(16.dp))
                 }
@@ -187,8 +213,8 @@ fun InputTransactionScreen(
                     label = lastAutoSaveLabel,
                     onReset = { viewModel.resetDraftToDefault() }
                 )
-                CustomerAndPaymentCard(draft = draft, viewModel = viewModel)
-                SparepartsCard(draft = draft, totalPartsCost = splitCalculation.totalPartsCost, viewModel = viewModel)
+                CustomerAndPaymentCard(draft = draft, calc = splitCalculation, viewModel = viewModel)
+                SparepartsCard(draft = draft, calc = splitCalculation, viewModel = viewModel)
                 AllocationsCard(draft = draft, viewModel = viewModel)
                 SplitSummaryAndActionsCard(
                     draft = draft,
@@ -215,8 +241,8 @@ private fun AutoSaveHeaderBar(
     ) {
         StatusBadge(
             label = label,
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
         )
         TextButton(
             onClick = onReset,
@@ -237,11 +263,73 @@ private fun AutoSaveHeaderBar(
 @Composable
 private fun CustomerAndPaymentCard(
     draft: TransactionDraft,
+    calc: SplitCalculation,
     viewModel: KasKakiViewModel
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var isProcessingPhoto by remember { mutableStateOf(false) }
+    var showZoomDialog by remember { mutableStateOf(false) }
+
+    val proofBitmap = rememberDecodedProofBitmap(draft.proofImageBase64)
+
+    fun handlePickedUri(uri: Uri) {
+        scope.launch {
+            isProcessingPhoto = true
+            ImageProofUtils.compressUriToBase64(context, uri)
+                .onSuccess { base64 ->
+                    viewModel.setProofImageBase64(base64)
+                    viewModel.showFeedbackMessage("Foto bukti transaksi berhasil dilampirkan.")
+                }
+                .onFailure { err ->
+                    viewModel.showFeedbackMessage(err.localizedMessage ?: "Gagal memproses foto bukti.")
+                }
+            isProcessingPhoto = false
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            handlePickedUri(uri)
+        }
+    }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uri = pendingCameraUri
+        if (success && uri != null) {
+            handlePickedUri(uri)
+        }
+        pendingCameraUri = null
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val uri = ImageProofUtils.createCameraProofUri(context)
+            pendingCameraUri = uri
+            takePictureLauncher.launch(uri)
+        } else {
+            viewModel.showFeedbackMessage("Izin kamera ditolak. Anda masih bisa memilih foto dari galeri.")
+        }
+    }
+
+    if (showZoomDialog && proofBitmap != null) {
+        ProofImageZoomDialog(
+            bitmap = proofBitmap,
+            title = "Pratinjau Bukti Pembayaran",
+            onDismiss = { showZoomDialog = false }
+        )
+    }
+
     SectionCard(
-        title = "1. Transaksi & Customer",
-        subtitle = "Plat mobil, pekerjaan kaki-kaki, dana masuk & penginput",
+        title = "1. Transaksi, Jasa & Bukti Bayar",
+        subtitle = "Plat mobil, biaya jasa, total dana masuk & foto bukti Cash/QRIS",
         icon = Icons.Default.DirectionsCar
     ) {
         OutlinedTextField(
@@ -291,10 +379,88 @@ private fun CustomerAndPaymentCard(
             }
         }
 
+        // Biaya Jasa Input
+        OutlinedTextField(
+            value = draft.serviceFeeText,
+            onValueChange = viewModel::updateServiceFeeText,
+            label = { Text("Biaya Jasa Servis (Rp)") },
+            placeholder = { Text("0") },
+            prefix = { Text("Rp ", fontWeight = FontWeight.Bold) },
+            suffix = {
+                val parsed = parseDigitsOnly(draft.serviceFeeText)
+                if (parsed > 0L) {
+                    Text(
+                        text = formatRupiah(parsed),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("service_fee_input")
+        )
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SERVICE_FEE_PRESETS.forEach { (amount, label) ->
+                QuickPresetChip(
+                    label = "Jasa $label",
+                    selected = parseDigitsOnly(draft.serviceFeeText) == amount,
+                    onClick = { viewModel.setServiceFeePreset(amount) }
+                )
+            }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+        // Dana Masuk Customer + Auto-sync indicator
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            StatusBadge(
+                label = if (draft.autoSyncGross) {
+                    "Otomatis = Part Customer + Jasa"
+                } else {
+                    "Nominal Dana Masuk Manual"
+                },
+                containerColor = if (draft.autoSyncGross) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer
+                },
+                contentColor = if (draft.autoSyncGross) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                }
+            )
+            if (!draft.autoSyncGross && calc.calculatedItemizedTotal > 0L) {
+                TextButton(
+                    onClick = viewModel::resyncGrossFromItems,
+                    modifier = Modifier.testTag("resync_gross_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Sync,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Samakan (${formatRupiah(calc.calculatedItemizedTotal)})")
+                }
+            }
+        }
+
         OutlinedTextField(
             value = draft.grossAmountText,
             onValueChange = viewModel::updateGrossAmountText,
-            label = { Text("Dana Masuk dari Customer (Rp)") },
+            label = { Text("Total Dana Masuk dari Customer (Rp)") },
             placeholder = { Text("0") },
             prefix = { Text("Rp ", fontWeight = FontWeight.Bold) },
             suffix = {
@@ -304,6 +470,13 @@ private fun CustomerAndPaymentCard(
                         text = formatRupiah(parsed),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            },
+            supportingText = {
+                if (calc.calculatedItemizedTotal > 0L) {
+                    Text(
+                        "Total Part Customer (${formatRupiah(calc.totalCustomerPartsPrice)}) + Biaya Jasa (${formatRupiah(calc.serviceFee)}) = ${formatRupiah(calc.calculatedItemizedTotal)}"
                     )
                 }
             },
@@ -362,6 +535,165 @@ private fun CustomerAndPaymentCard(
             }
         }
 
+        // Bukti Transaksi Foto (Kamera / Galeri)
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            shape = MaterialTheme.shapes.medium,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Bukti Transaksi (${draft.paymentMethod.label})",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Ambil foto uang Cash / bukti transfer QRIS untuk transparansi dengan partner.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val hasCamPerm = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.CAMERA
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasCamPerm) {
+                                val uri = ImageProofUtils.createCameraProofUri(context)
+                                pendingCameraUri = uri
+                                takePictureLauncher.launch(uri)
+                            } else {
+                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            }
+                        },
+                        enabled = !isProcessingPhoto,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("capture_proof_camera_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CameraAlt,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Kamera")
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        enabled = !isProcessingPhoto,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("pick_proof_gallery_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PhotoLibrary,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Galeri")
+                    }
+                }
+
+                if (isProcessingPhoto) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text(
+                            text = "Memproses gambar bukti...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                if (proofBitmap != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(170.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable { showZoomDialog = true }
+                            .testTag("draft_proof_preview")
+                    ) {
+                        Image(
+                            bitmap = proofBitmap,
+                            contentDescription = "Pratinjau foto bukti transaksi",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ZoomIn,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Ketuk untuk perbesar",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                        ) {
+                            IconButton(
+                                onClick = viewModel::clearProofImage,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .testTag("remove_proof_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "Hapus foto bukti",
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = "Diinput Oleh",
@@ -396,14 +728,63 @@ private fun CustomerAndPaymentCard(
 }
 
 @Composable
+fun ProofImageZoomDialog(
+    bitmap: androidx.compose.ui.graphics.ImageBitmap,
+    title: String,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "Tutup foto")
+                    }
+                }
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(420.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun SparepartsCard(
     draft: TransactionDraft,
-    totalPartsCost: Long,
+    calc: SplitCalculation,
     viewModel: KasKakiViewModel
 ) {
     SectionCard(
-        title = "2. Daftar Sparepart",
-        subtitle = "Campur item Stok Ada (Rp 0) & Beli Baru per transaksi",
+        title = "2. Daftar Sparepart & Harga",
+        subtitle = "Isi harga jual ke customer (tampil di resi) & status modal part internal",
         icon = Icons.Default.Build,
         trailing = {
             OutlinedButton(
@@ -427,34 +808,62 @@ private fun SparepartsCard(
                 part = part,
                 canDelete = draft.parts.size > 1,
                 onNameChange = { viewModel.updatePartName(part.localId, it) },
+                onCustomerPriceChange = { viewModel.updatePartCustomerPrice(part.localId, it) },
                 onSourceChange = { viewModel.updatePartSource(part.localId, it) },
-                onPriceChange = { viewModel.updatePartBuyPrice(part.localId, it) },
+                onBuyPriceChange = { viewModel.updatePartBuyPrice(part.localId, it) },
                 onDelete = { viewModel.removePartRow(part.localId) }
             )
         }
 
+        // Totals Banner: Customer Part Billing vs Internal Buy Cost
         Surface(
-            color = if (totalPartsCost > 0L) BuyOrangeBg else StockTealBg,
+            color = MaterialTheme.colorScheme.primaryContainer,
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Total Potongan Beli Part (${draft.parts.count { it.sourceType == PartSourceType.BUY_NEW }} Beli Baru)",
+                    text = "Total Biaya Part Customer (Resi)",
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (totalPartsCost > 0L) BuyOrange else StockTeal,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = formatRupiah(totalPartsCost),
-                    style = MonoAmountMedium,
-                    color = if (totalPartsCost > 0L) BuyOrange else StockTeal
+                    text = formatRupiah(calc.totalCustomerPartsPrice),
+                    style = com.example.ui.theme.MonoAmountMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+        }
+
+        Surface(
+            color = if (calc.totalPartsCost > 0L) BuyOrangeBg else StockTealBg,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Potongan Beli Part Internal (${draft.parts.count { it.sourceType == PartSourceType.BUY_NEW }} Beli Baru)",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (calc.totalPartsCost > 0L) BuyOrange else StockTeal,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = formatRupiah(calc.totalPartsCost),
+                    style = com.example.ui.theme.MonoAmountMedium,
+                    color = if (calc.totalPartsCost > 0L) BuyOrange else StockTeal
                 )
             }
         }
@@ -467,14 +876,15 @@ private fun PartItemRow(
     part: DraftPartItem,
     canDelete: Boolean,
     onNameChange: (String) -> Unit,
+    onCustomerPriceChange: (String) -> Unit,
     onSourceChange: (PartSourceType) -> Unit,
-    onPriceChange: (String) -> Unit,
+    onBuyPriceChange: (String) -> Unit,
     onDelete: () -> Unit
 ) {
     Card(
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
         ),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
@@ -510,7 +920,7 @@ private fun PartItemRow(
             OutlinedTextField(
                 value = part.name,
                 onValueChange = onNameChange,
-                label = { Text("Nama / Jenis Part (opsional)") },
+                label = { Text("Nama / Jenis Part") },
                 placeholder = { Text("Contoh: Ball Joint Kiri / Bushing Arm") },
                 singleLine = true,
                 modifier = Modifier
@@ -518,37 +928,67 @@ private fun PartItemRow(
                     .testTag("part_name_input_$index")
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OptionToggleButton(
-                    label = "Stok Ada (Rp 0)",
-                    icon = Icons.Default.Inventory2,
-                    selected = part.sourceType == PartSourceType.STOCK,
-                    selectedContainerColor = StockTeal,
-                    selectedContentColor = MaterialTheme.colorScheme.onPrimary,
-                    onClick = { onSourceChange(PartSourceType.STOCK) },
-                    modifier = Modifier.weight(1f),
-                    testTag = "part_stock_btn_$index"
+            OutlinedTextField(
+                value = part.customerPriceText,
+                onValueChange = onCustomerPriceChange,
+                label = { Text("Harga Jual ke Customer / Resi (Rp)") },
+                placeholder = { Text("0") },
+                prefix = { Text("Rp ", fontWeight = FontWeight.Bold) },
+                suffix = {
+                    val parsed = parseDigitsOnly(part.customerPriceText)
+                    if (parsed > 0L) {
+                        Text(
+                            text = formatRupiah(parsed),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("part_customer_price_input_$index")
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Status Pengadaan Part (Internal):",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OptionToggleButton(
-                    label = "Beli Baru",
-                    icon = Icons.Default.ShoppingCart,
-                    selected = part.sourceType == PartSourceType.BUY_NEW,
-                    selectedContainerColor = BuyOrange,
-                    selectedContentColor = MaterialTheme.colorScheme.onPrimary,
-                    onClick = { onSourceChange(PartSourceType.BUY_NEW) },
-                    modifier = Modifier.weight(1f),
-                    testTag = "part_buy_btn_$index"
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OptionToggleButton(
+                        label = "Stok Ada (Rp 0)",
+                        icon = Icons.Default.Inventory2,
+                        selected = part.sourceType == PartSourceType.STOCK,
+                        selectedContainerColor = StockTeal,
+                        selectedContentColor = MaterialTheme.colorScheme.onPrimary,
+                        onClick = { onSourceChange(PartSourceType.STOCK) },
+                        modifier = Modifier.weight(1f),
+                        testTag = "part_stock_btn_$index"
+                    )
+                    OptionToggleButton(
+                        label = "Beli Baru",
+                        icon = Icons.Default.ShoppingCart,
+                        selected = part.sourceType == PartSourceType.BUY_NEW,
+                        selectedContainerColor = BuyOrange,
+                        selectedContentColor = MaterialTheme.colorScheme.onPrimary,
+                        onClick = { onSourceChange(PartSourceType.BUY_NEW) },
+                        modifier = Modifier.weight(1f),
+                        testTag = "part_buy_btn_$index"
+                    )
+                }
             }
 
             AnimatedVisibility(visible = part.sourceType == PartSourceType.BUY_NEW) {
                 OutlinedTextField(
                     value = part.buyPriceText,
-                    onValueChange = onPriceChange,
-                    label = { Text("Harga Beli Part (Rp)") },
+                    onValueChange = onBuyPriceChange,
+                    label = { Text("Harga Beli Part Internal (Rp)") },
                     placeholder = { Text("0") },
                     prefix = { Text("Rp ", fontWeight = FontWeight.Bold) },
                     suffix = {
@@ -583,7 +1023,6 @@ private fun AllocationsCard(
         subtitle = "Alokasi kas bayar kios dan upah pekerja/karyawan",
         icon = Icons.Default.Engineering
     ) {
-        // Kas Kios
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -631,7 +1070,6 @@ private fun AllocationsCard(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-        // Bagian / Upah Pekerja
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -730,9 +1168,8 @@ private fun SplitSummaryAndActionsCard(
         subtitle = "Sisa bersih dibagi menjadi Jatah Pribadi & Setoran Partner",
         icon = Icons.Default.AccountBalanceWallet
     ) {
-        // Formula Breakdown
         Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -745,7 +1182,7 @@ private fun SplitSummaryAndActionsCard(
                     amount = calc.grossAmount
                 )
                 RupiahSummaryRow(
-                    label = "Potongan Beli Part Baru",
+                    label = "Potongan Beli Part Baru (Internal)",
                     amount = calc.totalPartsCost,
                     prefixSign = "- ",
                     valueColor = BuyOrange
@@ -775,14 +1212,13 @@ private fun SplitSummaryAndActionsCard(
                     )
                     Text(
                         text = formatRupiah(calc.netProfit),
-                        style = MonoAmountLarge,
+                        style = com.example.ui.theme.MonoAmountLarge,
                         color = if (calc.netProfit >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                     )
                 }
             }
         }
 
-        // Percentage selector
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = "Rasio Pembagian (Saya : Partner)",
@@ -844,7 +1280,6 @@ private fun SplitSummaryAndActionsCard(
             }
         }
 
-        // Result Split Cards
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -863,7 +1298,7 @@ private fun SplitSummaryAndActionsCard(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = formatRupiah(calc.myShareAmount),
-                        style = MonoAmountMedium,
+                        style = com.example.ui.theme.MonoAmountMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
@@ -883,14 +1318,13 @@ private fun SplitSummaryAndActionsCard(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = formatRupiah(calc.partnerShareAmount),
-                        style = MonoAmountMedium,
+                        style = com.example.ui.theme.MonoAmountMedium,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 }
             }
         }
 
-        // Settlement Status Selection
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = "Status Setoran Partner",
@@ -926,7 +1360,6 @@ private fun SplitSummaryAndActionsCard(
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        // Action Buttons
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
                 onClick = { viewModel.saveTransaction(andPrintReceipt = false) },

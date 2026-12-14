@@ -115,13 +115,17 @@ class KasKakiViewModel(
 
     val splitCalculation: StateFlow<SplitCalculation> =
         _draft.map { d ->
+            val totalCustomerParts = d.parts.sumOf { it.parsedCustomerPrice() }
+            val serviceFee = parseDigitsOnly(d.serviceFeeText)
             val gross = parseDigitsOnly(d.grossAmountText)
-            val totalParts = d.parts.sumOf { it.parsedBuyPrice() }
+            val totalPartsCost = d.parts.sumOf { it.parsedBuyPrice() }
             val kiosk = parseDigitsOnly(d.kioskFeeText)
             val worker = parseDigitsOnly(d.workerShareText)
             calculateWorkshopSplit(
+                totalCustomerPartsPrice = totalCustomerParts,
+                serviceFee = serviceFee,
                 grossAmount = gross,
-                totalPartsCost = totalParts,
+                totalPartsCost = totalPartsCost,
                 kioskFee = kiosk,
                 workerShare = worker,
                 mySharePercent = d.mySharePercent
@@ -129,7 +133,7 @@ class KasKakiViewModel(
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
-            initialValue = SplitCalculation(0L, 0L, 0L, 0L, 0L, 50, 50, 0L, 0L)
+            initialValue = SplitCalculation(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 50, 50, 0L, 0L)
         )
 
     private val _isSaving = MutableStateFlow(false)
@@ -140,9 +144,6 @@ class KasKakiViewModel(
 
     private val _feedbackMessage = MutableStateFlow<String?>(null)
     val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
-
-    private val _lastSavedTransaction = MutableStateFlow<WorkshopTransaction?>(null)
-    val lastSavedTransaction: StateFlow<WorkshopTransaction?> = _lastSavedTransaction.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -155,8 +156,16 @@ class KasKakiViewModel(
         }
     }
 
+    private fun applyAutoSyncIfNeeded(draft: TransactionDraft): TransactionDraft {
+        if (!draft.autoSyncGross) return draft
+        val itemizedTotal = draft.parts.sumOf { it.parsedCustomerPrice() } + parseDigitsOnly(draft.serviceFeeText)
+        return draft.copy(
+            grossAmountText = if (itemizedTotal > 0L) itemizedTotal.toString() else ""
+        )
+    }
+
     private fun mutateDraft(transform: (TransactionDraft) -> TransactionDraft) {
-        _draft.update(transform)
+        _draft.update { current -> transform(current) }
         _lastAutoSaveLabel.value = "Menyimpan draf..."
         autoSaveJob?.cancel()
         autoSaveJob = viewModelScope.launch {
@@ -186,9 +195,40 @@ class KasKakiViewModel(
         }
     }
 
+    fun updateServiceFeeText(value: String) {
+        val digits = value.filter { it.isDigit() }.take(10)
+        mutateDraft { current ->
+            applyAutoSyncIfNeeded(current.copy(serviceFeeText = digits))
+        }
+    }
+
+    fun setServiceFeePreset(amount: Long) {
+        mutateDraft { current ->
+            applyAutoSyncIfNeeded(current.copy(serviceFeeText = if (amount > 0L) amount.toString() else ""))
+        }
+    }
+
     fun updateGrossAmountText(value: String) {
         val digits = value.filter { it.isDigit() }.take(10)
-        mutateDraft { it.copy(grossAmountText = digits) }
+        mutateDraft { current ->
+            val itemized = current.parts.sumOf { it.parsedCustomerPrice() } + parseDigitsOnly(current.serviceFeeText)
+            val typed = parseDigitsOnly(digits)
+            val shouldKeepAuto = itemized == 0L && typed == 0L
+            current.copy(
+                grossAmountText = digits,
+                autoSyncGross = shouldKeepAuto
+            )
+        }
+    }
+
+    fun resyncGrossFromItems() {
+        mutateDraft { current ->
+            val itemized = current.parts.sumOf { it.parsedCustomerPrice() } + parseDigitsOnly(current.serviceFeeText)
+            current.copy(
+                autoSyncGross = true,
+                grossAmountText = if (itemized > 0L) itemized.toString() else ""
+            )
+        }
     }
 
     fun selectPaymentMethod(method: PaymentMethod) {
@@ -197,6 +237,18 @@ class KasKakiViewModel(
 
     fun selectInputBy(inputBy: InputBy) {
         mutateDraft { it.copy(inputBy = inputBy) }
+    }
+
+    fun setProofImageBase64(base64: String) {
+        mutateDraft { it.copy(proofImageBase64 = base64) }
+    }
+
+    fun clearProofImage() {
+        mutateDraft { it.copy(proofImageBase64 = "") }
+    }
+
+    fun showFeedbackMessage(message: String) {
+        _feedbackMessage.value = message
     }
 
     fun addPartRow() {
@@ -214,7 +266,7 @@ class KasKakiViewModel(
     fun removePartRow(localId: String) {
         mutateDraft { current ->
             val remaining = current.parts.filterNot { it.localId == localId }
-            current.copy(
+            val next = current.copy(
                 parts = if (remaining.isEmpty()) {
                     partCounter++
                     listOf(DraftPartItem(localId = "part_${System.currentTimeMillis()}_$partCounter"))
@@ -222,6 +274,7 @@ class KasKakiViewModel(
                     remaining
                 }
             )
+            applyAutoSyncIfNeeded(next)
         }
     }
 
@@ -260,6 +313,18 @@ class KasKakiViewModel(
                     if (item.localId == localId) item.copy(buyPriceText = digits) else item
                 }
             )
+        }
+    }
+
+    fun updatePartCustomerPrice(localId: String, value: String) {
+        val digits = value.filter { it.isDigit() }.take(10)
+        mutateDraft { current ->
+            val updated = current.copy(
+                parts = current.parts.map { item ->
+                    if (item.localId == localId) item.copy(customerPriceText = digits) else item
+                }
+            )
+            applyAutoSyncIfNeeded(updated)
         }
     }
 
@@ -331,12 +396,17 @@ class KasKakiViewModel(
 
         val nowMillis = System.currentTimeMillis()
         val parts = currentDraft.parts
-            .filter { it.name.isNotBlank() || it.sourceType == PartSourceType.BUY_NEW }
+            .filter {
+                it.name.isNotBlank() ||
+                    it.sourceType == PartSourceType.BUY_NEW ||
+                    it.parsedCustomerPrice() > 0L
+            }
             .mapIndexed { index, item ->
                 PartItem(
                     name = item.name.trim().ifEmpty { "Sparepart #${index + 1}" },
                     sourceType = item.sourceType.name,
-                    buyPrice = item.parsedBuyPrice()
+                    buyPrice = item.parsedBuyPrice(),
+                    customerPrice = item.parsedCustomerPrice()
                 )
             }
 
@@ -345,11 +415,13 @@ class KasKakiViewModel(
             receiptNumber = generateReceiptNumber(nowMillis),
             customerOrPlate = plate,
             serviceDescription = service,
+            serviceFee = calc.serviceFee,
             grossAmount = calc.grossAmount,
             paymentMethod = currentDraft.paymentMethod.name,
             inputBy = currentDraft.inputBy.name,
             parts = parts,
             totalPartsCost = calc.totalPartsCost,
+            totalCustomerPartsPrice = calc.totalCustomerPartsPrice,
             kioskFee = calc.kioskFee,
             workerShare = calc.workerShare,
             netProfit = calc.netProfit,
@@ -357,6 +429,7 @@ class KasKakiViewModel(
             myShareAmount = calc.myShareAmount,
             partnerShareAmount = calc.partnerShareAmount,
             settlementStatus = currentDraft.settlementStatus.name,
+            proofImageBase64 = currentDraft.proofImageBase64,
             transactionDateMillis = nowMillis
         )
 
@@ -365,7 +438,6 @@ class KasKakiViewModel(
             val result = repository.addTransaction(currentUserId, tx)
             _isSaving.value = false
             result.onSuccess { savedTx ->
-                _lastSavedTransaction.value = savedTx
                 resetDraftToDefault()
                 _feedbackMessage.value = "Transaksi ${savedTx.receiptNumber} berhasil disimpan."
                 if (andPrintReceipt) {
@@ -450,10 +522,6 @@ class KasKakiViewModel(
 
     fun clearFeedbackMessage() {
         _feedbackMessage.value = null
-    }
-
-    fun clearLastSavedTransaction() {
-        _lastSavedTransaction.value = null
     }
 
     private companion object {

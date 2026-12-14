@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.util.Log
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,8 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -70,9 +71,11 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Co
 import com.google.firebase.Firebase
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -205,6 +208,8 @@ fun AuthScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
+        withFrameNanos { }
+        delay(250L)
         attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
@@ -233,6 +238,7 @@ fun AuthScreen(
             Card(
                 shape = MaterialTheme.shapes.extraLarge,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -254,8 +260,8 @@ fun AuthScreen(
                                 .background(
                                     Brush.verticalGradient(
                                         colors = listOf(
-                                            Color.Transparent,
-                                            Color(0xD9131E24)
+                                            Color(0x22C83771),
+                                            Color(0xE03A0D20)
                                         )
                                     )
                                 )
@@ -266,13 +272,14 @@ fun AuthScreen(
                                 .padding(20.dp)
                         ) {
                             Surface(
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.primaryContainer,
                                 shape = MaterialTheme.shapes.small
                             ) {
                                 Text(
                                     text = "BENGKEL KAKI-KAKI",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
@@ -284,9 +291,9 @@ fun AuthScreen(
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
-                                text = "Kas Bengkel, Bagi Hasil Partner & Resi PDF",
+                                text = "Kas Bengkel, Bukti Transaksi & Resi Hitam-Putih",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFFE2E8F0)
+                                color = Color(0xFFFFE8F1)
                             )
                         }
                     }
@@ -297,18 +304,18 @@ fun AuthScreen(
                     ) {
                         FeatureHighlightRow(
                             icon = Icons.Default.Build,
-                            title = "Hitung Sparepart & Bagi Hasil Otomatis",
-                            subtitle = "Pisahkan part Stok Ada vs Beli Baru, kas kios, upah pekerja, dan persentase partner."
+                            title = "Rincian Part Customer, Jasa & Bagi Hasil",
+                            subtitle = "Catat harga jual part, biaya jasa, potongan modal part internal, kas kios, upah pekerja & rasio partner."
                         )
                         FeatureHighlightRow(
-                            icon = Icons.Default.CloudSync,
-                            title = "Rekap Mingguan & Sinkronisasi Cloud",
-                            subtitle = "Laporan Senin–Minggu Cash/QRIS dan status setoran tersimpan aman."
+                            icon = Icons.Default.CameraAlt,
+                            title = "Foto Bukti Cash / QRIS & Rekap Mingguan",
+                            subtitle = "Lampirkan foto bukti bayar agar transparan bersama partner dengan rekap Senin–Minggu otomatis."
                         )
                         FeatureHighlightRow(
                             icon = Icons.Default.Print,
-                            title = "Resi Customer Bersih & Cetak PDF",
-                            subtitle = "Struk rapi hanya menampilkan info pelanggan tanpa rincian internal bengkel."
+                            title = "Resi Hitam-Putih Rinci & PDF Siap Cetak",
+                            subtitle = "Struk tajam merinci daftar part & jasa customer tanpa membocorkan hitungan internal bengkel."
                         )
                     }
                 }

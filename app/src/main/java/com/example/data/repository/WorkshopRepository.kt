@@ -153,7 +153,9 @@ class WorkshopRepository(
             require(serviceDescription.isNotEmpty()) { "Jenis pekerjaan servis wajib diisi." }
             require(receiptNumber.isNotEmpty()) { "Nomor resi tidak valid." }
             require(transaction.grossAmount in 0L..1_000_000_000L) { "Nominal dana masuk di luar batas." }
+            require(transaction.serviceFee in 0L..1_000_000_000L) { "Biaya jasa di luar batas." }
             require(transaction.parts.size <= 25) { "Maksimal 25 item sparepart per transaksi." }
+            require(transaction.proofImageBase64.length <= 350_000) { "Ukuran foto bukti terlalu besar." }
 
             val docRef = db.collection("users").document(uid).collection("transactions").document()
             docPath = docRef.path
@@ -162,20 +164,23 @@ class WorkshopRepository(
                 mapOf(
                     "name" to part.name.trim().take(80),
                     "sourceType" to part.sourceType,
-                    "buyPrice" to part.buyPrice.coerceIn(0L, 1_000_000_000L)
+                    "buyPrice" to part.buyPrice.coerceIn(0L, 1_000_000_000L),
+                    "customerPrice" to part.customerPrice.coerceIn(0L, 1_000_000_000L)
                 )
             }
 
-            val payload = mapOf(
+            val payload = mutableMapOf<String, Any>(
                 "userId" to uid,
                 "receiptNumber" to receiptNumber,
                 "customerOrPlate" to customerOrPlate,
                 "serviceDescription" to serviceDescription,
+                "serviceFee" to transaction.serviceFee.coerceIn(0L, 1_000_000_000L),
                 "grossAmount" to transaction.grossAmount.coerceIn(0L, 1_000_000_000L),
                 "paymentMethod" to transaction.paymentMethodEnum().name,
                 "inputBy" to transaction.inputByEnum().name,
                 "parts" to partsPayload,
                 "totalPartsCost" to transaction.totalPartsCost.coerceIn(0L, 1_000_000_000L),
+                "totalCustomerPartsPrice" to transaction.totalCustomerPartsPrice.coerceIn(0L, 1_000_000_000L),
                 "kioskFee" to transaction.kioskFee.coerceIn(0L, 1_000_000_000L),
                 "workerShare" to transaction.workerShare.coerceIn(0L, 1_000_000_000L),
                 "netProfit" to transaction.netProfit.coerceIn(-1_000_000_000L, 1_000_000_000L),
@@ -187,6 +192,9 @@ class WorkshopRepository(
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
+            if (transaction.proofImageBase64.isNotBlank()) {
+                payload["proofImageBase64"] = transaction.proofImageBase64
+            }
 
             docRef.set(payload).await()
             Result.success(transaction.copy(id = docRef.id, userId = uid))

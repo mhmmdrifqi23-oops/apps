@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
@@ -51,6 +52,7 @@ import com.example.data.model.WeeklyRecap
 import com.example.data.model.WorkshopTransaction
 import com.example.data.util.formatDateShortId
 import com.example.data.util.formatRupiah
+import com.example.data.util.rememberDecodedProofBitmap
 import com.example.ui.components.EmptyWorkshopState
 import com.example.ui.components.RupiahSummaryRow
 import com.example.ui.components.StatusBadge
@@ -74,6 +76,20 @@ fun WeeklyRecapScreen(
     onPrintReceipt: (WorkshopTransaction) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var proofTxToZoom by remember { mutableStateOf<WorkshopTransaction?>(null) }
+
+    if (proofTxToZoom != null) {
+        val target = proofTxToZoom!!
+        val bmp = rememberDecodedProofBitmap(target.proofImageBase64)
+        if (bmp != null) {
+            ProofImageZoomDialog(
+                bitmap = bmp,
+                title = "Bukti ${target.paymentMethodEnum().label} • ${target.customerOrPlate}",
+                onDismiss = { proofTxToZoom = null }
+            )
+        }
+    }
+
     when (transactionsState) {
         is UiState.Loading -> {
             Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -121,7 +137,8 @@ fun WeeklyRecapScreen(
                             recap = recap,
                             onMarkWeekSettled = { onMarkWeekSettlement(recap, SettlementStatus.SETTLED) },
                             onToggleTransactionSettlement = onToggleTransactionSettlement,
-                            onPrintReceipt = onPrintReceipt
+                            onPrintReceipt = onPrintReceipt,
+                            onViewProof = { tx -> proofTxToZoom = tx }
                         )
                     }
                     item {
@@ -138,7 +155,8 @@ private fun WeeklyRecapCard(
     recap: WeeklyRecap,
     onMarkWeekSettled: () -> Unit,
     onToggleTransactionSettlement: (WorkshopTransaction) -> Unit,
-    onPrintReceipt: (WorkshopTransaction) -> Unit
+    onPrintReceipt: (WorkshopTransaction) -> Unit,
+    onViewProof: (WorkshopTransaction) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     val s = recap.summary
@@ -154,7 +172,6 @@ private fun WeeklyRecapCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header: Week Date Range + Count + Status
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -194,9 +211,8 @@ private fun WeeklyRecapCard(
                 }
             }
 
-            // Total Dana Masuk + Cash / QRIS breakdown
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -248,7 +264,6 @@ private fun WeeklyRecapCard(
                 }
             }
 
-            // Deductions & Net Profit
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 RupiahSummaryRow(
                     label = "Total Potongan Beli Part Baru",
@@ -275,7 +290,6 @@ private fun WeeklyRecapCard(
                 )
             }
 
-            // Personal vs Partner Share + Settlement Breakdown
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -362,7 +376,6 @@ private fun WeeklyRecapCard(
                 }
             }
 
-            // Actions: Settle all pending in week + Expand items
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -415,7 +428,7 @@ private fun WeeklyRecapCard(
                     recap.transactions.forEach { tx ->
                         val isTxSettled = tx.settlementStatusEnum() == SettlementStatus.SETTLED
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -439,6 +452,15 @@ private fun WeeklyRecapCard(
                                     )
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (tx.hasProofImage()) {
+                                        IconButton(onClick = { onViewProof(tx) }) {
+                                            Icon(
+                                                imageVector = Icons.Default.Image,
+                                                contentDescription = "Lihat bukti foto ${tx.customerOrPlate}",
+                                                tint = MaterialTheme.colorScheme.secondary
+                                            )
+                                        }
+                                    }
                                     TextButton(onClick = { onToggleTransactionSettlement(tx) }) {
                                         Icon(
                                             imageVector = if (isTxSettled) Icons.Default.CheckCircle else Icons.Default.Schedule,

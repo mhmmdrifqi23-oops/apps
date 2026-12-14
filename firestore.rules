@@ -42,11 +42,13 @@ service cloud.firestore {
              data.receiptNumber is string && data.receiptNumber.size() >= 1 && data.receiptNumber.size() <= 40 &&
              data.customerOrPlate is string && data.customerOrPlate.size() >= 1 && data.customerOrPlate.size() <= 80 &&
              data.serviceDescription is string && data.serviceDescription.size() >= 1 && data.serviceDescription.size() <= 240 &&
+             data.serviceFee is int && data.serviceFee >= 0 && data.serviceFee <= 1000000000 &&
              data.grossAmount is int && data.grossAmount >= 0 && data.grossAmount <= 1000000000 &&
              data.paymentMethod in ['CASH', 'QRIS'] &&
              data.inputBy in ['SAYA', 'PARTNER'] &&
              data.parts is list && data.parts.size() <= 25 && (data.parts.size() == 0 || data.parts[0] is map) &&
              data.totalPartsCost is int && data.totalPartsCost >= 0 && data.totalPartsCost <= 1000000000 &&
+             data.totalCustomerPartsPrice is int && data.totalCustomerPartsPrice >= 0 && data.totalCustomerPartsPrice <= 1000000000 &&
              data.kioskFee is int && data.kioskFee >= 0 && data.kioskFee <= 1000000000 &&
              data.workerShare is int && data.workerShare >= 0 && data.workerShare <= 1000000000 &&
              data.netProfit is int && data.netProfit >= -1000000000 && data.netProfit <= 1000000000 &&
@@ -54,6 +56,7 @@ service cloud.firestore {
              data.myShareAmount is int && data.myShareAmount >= -1000000000 && data.myShareAmount <= 1000000000 &&
              data.partnerShareAmount is int && data.partnerShareAmount >= -1000000000 && data.partnerShareAmount <= 1000000000 &&
              data.settlementStatus in ['PENDING', 'SETTLED'] &&
+             (!('proofImageBase64' in data) || (data.proofImageBase64 is string && data.proofImageBase64.size() <= 350000)) &&
              data.transactionDateMillis is int && data.transactionDateMillis > 0 &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
@@ -88,17 +91,18 @@ service cloud.firestore {
                          incoming().userId == request.auth.uid &&
                          incoming().keys().hasAll([
                            'userId', 'receiptNumber', 'customerOrPlate', 'serviceDescription',
-                           'grossAmount', 'paymentMethod', 'inputBy', 'parts', 'totalPartsCost',
-                           'kioskFee', 'workerShare', 'netProfit', 'mySharePercent',
-                           'myShareAmount', 'partnerShareAmount', 'settlementStatus',
-                           'transactionDateMillis', 'createdAt', 'updatedAt'
+                           'serviceFee', 'grossAmount', 'paymentMethod', 'inputBy', 'parts',
+                           'totalPartsCost', 'totalCustomerPartsPrice', 'kioskFee', 'workerShare',
+                           'netProfit', 'mySharePercent', 'myShareAmount', 'partnerShareAmount',
+                           'settlementStatus', 'transactionDateMillis', 'createdAt', 'updatedAt'
                          ]) &&
                          incoming().keys().hasOnly([
                            'userId', 'receiptNumber', 'customerOrPlate', 'serviceDescription',
-                           'grossAmount', 'paymentMethod', 'inputBy', 'parts', 'totalPartsCost',
-                           'kioskFee', 'workerShare', 'netProfit', 'mySharePercent',
-                           'myShareAmount', 'partnerShareAmount', 'settlementStatus',
-                           'transactionDateMillis', 'createdAt', 'updatedAt'
+                           'serviceFee', 'grossAmount', 'paymentMethod', 'inputBy', 'parts',
+                           'totalPartsCost', 'totalCustomerPartsPrice', 'kioskFee', 'workerShare',
+                           'netProfit', 'mySharePercent', 'myShareAmount', 'partnerShareAmount',
+                           'settlementStatus', 'proofImageBase64', 'transactionDateMillis',
+                           'createdAt', 'updatedAt'
                          ]) &&
                          isValidTransaction(incoming());
 
@@ -110,10 +114,11 @@ service cloud.firestore {
                            incoming().diff(existing()).affectedKeys().hasOnly(['settlementStatus', 'updatedAt']) ||
                            incoming().diff(existing()).affectedKeys().hasOnly([
                              'receiptNumber', 'customerOrPlate', 'serviceDescription',
-                             'grossAmount', 'paymentMethod', 'inputBy', 'parts', 'totalPartsCost',
-                             'kioskFee', 'workerShare', 'netProfit', 'mySharePercent',
-                             'myShareAmount', 'partnerShareAmount', 'settlementStatus',
-                             'transactionDateMillis', 'updatedAt'
+                             'serviceFee', 'grossAmount', 'paymentMethod', 'inputBy', 'parts',
+                             'totalPartsCost', 'totalCustomerPartsPrice', 'kioskFee', 'workerShare',
+                             'netProfit', 'mySharePercent', 'myShareAmount', 'partnerShareAmount',
+                             'settlementStatus', 'proofImageBase64', 'transactionDateMillis',
+                             'updatedAt'
                            ])
                          );
 

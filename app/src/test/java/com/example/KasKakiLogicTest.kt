@@ -18,22 +18,44 @@ import java.util.Calendar
 class KasKakiLogicTest {
 
     @Test
-    fun mixedSparepartsAndSplitCalculationIsExact() {
+    fun mixedSparepartsCustomerPriceServiceFeeAndSplitCalculationIsExact() {
         val parts = listOf(
-            PartItem(name = "Ball Joint", sourceType = PartSourceType.STOCK.name, buyPrice = 150_000L), // Stok Ada -> Rp 0
-            PartItem(name = "Tie Rod", sourceType = PartSourceType.BUY_NEW.name, buyPrice = 220_000L),
-            PartItem(name = "Bushing Arm", sourceType = PartSourceType.BUY_NEW.name, buyPrice = 80_000L)
+            PartItem(
+                name = "Ball Joint",
+                sourceType = PartSourceType.STOCK.name,
+                buyPrice = 150_000L, // Stok Ada -> internal deduction Rp 0
+                customerPrice = 250_000L
+            ),
+            PartItem(
+                name = "Tie Rod",
+                sourceType = PartSourceType.BUY_NEW.name,
+                buyPrice = 220_000L,
+                customerPrice = 350_000L
+            ),
+            PartItem(
+                name = "Bushing Arm",
+                sourceType = PartSourceType.BUY_NEW.name,
+                buyPrice = 80_000L,
+                customerPrice = 150_000L
+            )
         )
         val totalPartsCost = parts.sumOf { it.effectiveCost() }
+        val totalCustomerPartsPrice = parts.sumOf { it.customerPrice }
+        val serviceFee = 250_000L
         assertEquals(300_000L, totalPartsCost)
+        assertEquals(750_000L, totalCustomerPartsPrice)
 
         val calc = calculateWorkshopSplit(
-            grossAmount = 1_000_000L,
+            totalCustomerPartsPrice = totalCustomerPartsPrice,
+            serviceFee = serviceFee,
+            grossAmount = totalCustomerPartsPrice + serviceFee,
             totalPartsCost = totalPartsCost,
             kioskFee = 50_000L,
             workerShare = 150_000L,
             mySharePercent = 60
         )
+        assertEquals(1_000_000L, calc.calculatedItemizedTotal)
+        assertEquals(1_000_000L, calc.grossAmount)
         assertEquals(500_000L, calc.netProfit)
         assertEquals(60, calc.mySharePercent)
         assertEquals(40, calc.partnerSharePercent)
@@ -44,13 +66,13 @@ class KasKakiLogicTest {
     @Test
     fun weeklyGroupingUsesMondayToSundayBoundaries() {
         val cal = Calendar.getInstance().apply {
-            set(2026, Calendar.DECEMBER, 7, 10, 0, 0) // Monday, 7 Dec 2026
+            set(2026, Calendar.DECEMBER, 7, 10, 0, 0)
             set(Calendar.MILLISECOND, 0)
         }
         val mondayMillis = cal.timeInMillis
-        cal.set(2026, Calendar.DECEMBER, 13, 21, 0, 0) // Sunday, 13 Dec 2026 (same week)
+        cal.set(2026, Calendar.DECEMBER, 13, 21, 0, 0)
         val sundayMillis = cal.timeInMillis
-        cal.set(2026, Calendar.DECEMBER, 14, 9, 0, 0) // Monday, 14 Dec 2026 (next week)
+        cal.set(2026, Calendar.DECEMBER, 14, 9, 0, 0)
         val nextMondayMillis = cal.timeInMillis
 
         assertEquals(getMondayStartMillis(mondayMillis), getMondayStartMillis(sundayMillis))
@@ -97,7 +119,6 @@ class KasKakiLogicTest {
 
         val recaps = groupTransactionsByWeek(txs)
         assertEquals(2, recaps.size)
-        // Newest week first
         assertEquals(1, recaps[0].summary.transactionCount)
         assertEquals(2, recaps[1].summary.transactionCount)
         assertEquals(600_000L, recaps[1].summary.totalCash)

@@ -1,6 +1,5 @@
 package com.example.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -10,18 +9,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
 private val DarkColorScheme = darkColorScheme(
-    primary = DarkAmber,
-    onPrimary = DarkOnAmber,
-    primaryContainer = DarkAmberContainer,
-    onPrimaryContainer = DarkOnAmberContainer,
-    secondary = DarkSteel,
-    onSecondary = DarkOnSteel,
-    secondaryContainer = DarkSteelContainer,
-    onSecondaryContainer = DarkOnSteelContainer,
-    tertiary = DarkTeal,
-    onTertiary = DarkOnTeal,
-    tertiaryContainer = DarkTealContainer,
-    onTertiaryContainer = DarkOnTealContainer,
+    primary = DarkRosePrimary,
+    onPrimary = DarkOnRosePrimary,
+    primaryContainer = DarkRoseContainer,
+    onPrimaryContainer = DarkOnRoseContainer,
+    secondary = DarkBerrySecondary,
+    onSecondary = DarkOnBerrySecondary,
+    secondaryContainer = DarkBerryContainer,
+    onSecondaryContainer = DarkOnBerryContainer,
+    tertiary = DarkMintTertiary,
+    onTertiary = DarkOnMintTertiary,
+    tertiaryContainer = DarkMintContainer,
+    onTertiaryContainer = DarkOnMintContainer,
     error = DarkAlertRed,
     onError = DarkOnAlertRed,
     errorContainer = DarkAlertRedContainer,
@@ -37,30 +36,30 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = WorkshopAmber,
-    onPrimary = OnWorkshopAmber,
-    primaryContainer = WorkshopAmberContainer,
-    onPrimaryContainer = OnWorkshopAmberContainer,
-    secondary = SteelSlate,
-    onSecondary = OnSteelSlate,
-    secondaryContainer = SteelSlateContainer,
-    onSecondaryContainer = OnSteelSlateContainer,
-    tertiary = SettledTeal,
-    onTertiary = OnSettledTeal,
-    tertiaryContainer = SettledTealContainer,
-    onTertiaryContainer = OnSettledTealContainer,
+    primary = RosePrimary,
+    onPrimary = OnRosePrimary,
+    primaryContainer = RosePrimaryContainer,
+    onPrimaryContainer = OnRosePrimaryContainer,
+    secondary = BerrySecondary,
+    onSecondary = OnBerrySecondary,
+    secondaryContainer = BerrySecondaryContainer,
+    onSecondaryContainer = OnBerrySecondaryContainer,
+    tertiary = MintTertiary,
+    onTertiary = OnMintTertiary,
+    tertiaryContainer = MintTertiaryContainer,
+    onTertiaryContainer = OnMintTertiaryContainer,
     error = AlertRed,
     onError = OnAlertRed,
     errorContainer = AlertRedContainer,
     onErrorContainer = OnAlertRedContainer,
-    background = LightBackground,
-    onBackground = LightOnBackground,
-    surface = LightSurface,
-    onSurface = LightOnSurface,
-    surfaceVariant = LightSurfaceVariant,
-    onSurfaceVariant = LightOnSurfaceVariant,
-    outline = LightOutline,
-    outlineVariant = LightOutlineVariant
+    background = PastelBackground,
+    onBackground = PastelOnBackground,
+    surface = CrispSurface,
+    onSurface = CrispOnSurface,
+    surfaceVariant = SoftPinkSurfaceVariant,
+    onSurfaceVariant = SoftPinkOnSurfaceVariant,
+    outline = SoftPinkOutline,
+    outlineVariant = SoftPinkOutlineVariant
 )
 
 val KasKakiShapes = Shapes(
@@ -73,7 +72,7 @@ val KasKakiShapes = Shapes(
 
 @Composable
 fun KasKakiTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme

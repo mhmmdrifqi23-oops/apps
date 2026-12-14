@@ -142,7 +142,6 @@ fun KasKakiMainShell(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
 
     val viewModel: KasKakiViewModel = viewModel(
         key = currentUserId,
@@ -332,7 +331,7 @@ fun KasKakiMainShell(
                                 onSaveProfile = viewModel::saveWorkshopProfile,
                                 onSignOut = {
                                     signOutUser(
-                                        credentialManager = credentialManager,
+                                        credentialManager = CredentialManager.create(context),
                                         scope = scope
                                     )
                                 }

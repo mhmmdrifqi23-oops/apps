@@ -23,15 +23,12 @@ fun formatRupiah(amount: Long): String {
     }
 }
 
-fun formatNumberPlain(amount: Long): String {
-    val formatter = NumberFormat.getNumberInstance(ID_LOCALE)
-    return formatter.format(amount)
-}
-
 fun parseDigitsOnly(raw: String): Long =
     raw.filter { it.isDigit() }.take(10).toLongOrNull() ?: 0L
 
 fun calculateWorkshopSplit(
+    totalCustomerPartsPrice: Long,
+    serviceFee: Long,
     grossAmount: Long,
     totalPartsCost: Long,
     kioskFee: Long,
@@ -40,10 +37,14 @@ fun calculateWorkshopSplit(
 ): SplitCalculation {
     val clampedPct = mySharePercent.coerceIn(0, 100)
     val partnerPct = 100 - clampedPct
+    val calculatedItemizedTotal = totalCustomerPartsPrice + serviceFee
     val netProfit = grossAmount - totalPartsCost - kioskFee - workerShare
     val myShareAmount = (netProfit * clampedPct) / 100L
     val partnerShareAmount = netProfit - myShareAmount
     return SplitCalculation(
+        totalCustomerPartsPrice = totalCustomerPartsPrice,
+        serviceFee = serviceFee,
+        calculatedItemizedTotal = calculatedItemizedTotal,
         grossAmount = grossAmount,
         totalPartsCost = totalPartsCost,
         kioskFee = kioskFee,

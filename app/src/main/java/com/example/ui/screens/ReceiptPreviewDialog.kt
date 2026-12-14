@@ -5,7 +5,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,8 +24,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,8 +47,6 @@ import com.example.data.model.WorkshopTransaction
 import com.example.data.util.formatDateTimeId
 import com.example.data.util.formatRupiah
 import com.example.ui.print.ReceiptPdfPrinter
-import com.example.ui.theme.CashGreen
-import com.example.ui.theme.CashGreenBg
 import com.example.ui.theme.MonoAmountLarge
 import com.example.ui.theme.MonoAmountSmall
 
@@ -77,6 +75,10 @@ fun ReceiptPreviewDialog(
         }
     }
 
+    val itemizedPartsTotal = transaction.parts.sumOf { it.customerPrice }
+    val itemizedTotal = itemizedPartsTotal + transaction.serviceFee
+    val adjustment = transaction.grossAmount - itemizedTotal
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -95,7 +97,6 @@ fun ReceiptPreviewDialog(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Dialog Top Bar
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -103,12 +104,12 @@ fun ReceiptPreviewDialog(
                 ) {
                     Column {
                         Text(
-                            text = "Pratinjau Resi Customer",
+                            text = "Pratinjau Resi Hitam-Putih",
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Siap cetak ke printer atau simpan PDF",
+                            text = "Rincian sparepart & jasa siap cetak atau simpan PDF",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -124,16 +125,16 @@ fun ReceiptPreviewDialog(
                     }
                 }
 
-                // Clean Customer-Only Receipt Card (White paper look)
-                Card(
-                    shape = MaterialTheme.shapes.medium,
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
-                    modifier = Modifier.fillMaxWidth()
+                // Pure Black & White Customer Receipt Preview
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.White)
+                        .border(1.dp, Color.Black)
+                        .padding(18.dp)
                 ) {
                     Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -142,7 +143,7 @@ fun ReceiptPreviewDialog(
                             Text(
                                 text = profile.workshopName.ifBlank { "Bengkel Kaki-Kaki KasKaki" },
                                 style = MaterialTheme.typography.titleLarge,
-                                color = Color(0xFF0F172A),
+                                color = Color.Black,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center
                             )
@@ -150,7 +151,7 @@ fun ReceiptPreviewDialog(
                                 Text(
                                     text = profile.workshopAddress,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF475569),
+                                    color = Color(0xFF222222),
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -158,69 +159,111 @@ fun ReceiptPreviewDialog(
                                 Text(
                                     text = "Telp / WA: ${profile.workshopPhone}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF475569),
+                                    color = Color(0xFF222222),
                                     textAlign = TextAlign.Center
                                 )
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "RESI PEMBAYARAN SERVIS",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFFD95306),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.Black,
                                 fontWeight = FontWeight.Bold
                             )
                         }
 
-                        HorizontalDivider(color = Color(0xFFE2E8F0))
+                        HorizontalDivider(thickness = 1.dp, color = Color.Black)
 
-                        ReceiptInfoRow("No. Transaksi", transaction.receiptNumber)
+                        ReceiptInfoRowBw("No. Transaksi", transaction.receiptNumber)
                         val dateMillis = if (transaction.transactionDateMillis > 0L) {
                             transaction.transactionDateMillis
                         } else {
                             transaction.createdAt?.toDate()?.time ?: System.currentTimeMillis()
                         }
-                        ReceiptInfoRow("Tanggal", formatDateTimeId(dateMillis))
-                        ReceiptInfoRow("Metode Bayar", transaction.paymentMethodEnum().label)
+                        ReceiptInfoRowBw("Tanggal", formatDateTimeId(dateMillis))
+                        ReceiptInfoRowBw("Metode Bayar", transaction.paymentMethodEnum().label)
 
-                        HorizontalDivider(color = Color(0xFFE2E8F0))
+                        HorizontalDivider(color = Color(0xFF555555))
 
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = "Plat Mobil / Customer",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF64748B)
+                                color = Color(0xFF444444)
                             )
                             Text(
                                 text = transaction.customerOrPlate,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = Color(0xFF0F172A),
+                                color = Color.Black,
                                 fontWeight = FontWeight.Bold
                             )
                         }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = "Detail Pekerjaan Servis",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF64748B)
+                                color = Color(0xFF444444)
                             )
                             Text(
                                 text = transaction.serviceDescription,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFF0F172A)
+                                color = Color.Black
                             )
                         }
 
-                        Surface(
-                            color = Color(0xFFF8FAFC),
-                            shape = MaterialTheme.shapes.small,
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                            modifier = Modifier.fillMaxWidth()
+                        HorizontalDivider(color = Color(0xFF555555))
+
+                        // Rincian Sparepart & Jasa
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "RINCIAN BIAYA",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.Black,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "HARGA",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.Black,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        transaction.parts.forEachIndexed { idx, part ->
+                            ReceiptItemRowBw(
+                                label = "• ${part.name.ifBlank { "Sparepart #${idx + 1}" }}",
+                                amountText = formatRupiah(part.customerPrice)
+                            )
+                        }
+
+                        ReceiptItemRowBw(
+                            label = "• Biaya Jasa Servis",
+                            amountText = formatRupiah(transaction.serviceFee)
+                        )
+
+                        if (itemizedTotal > 0L && adjustment != 0L) {
+                            ReceiptItemRowBw(
+                                label = if (adjustment < 0L) "• Diskon / Potongan" else "• Biaya Tambahan / Pembulatan",
+                                amountText = formatRupiah(adjustment)
+                            )
+                        }
+
+                        HorizontalDivider(thickness = 1.dp, color = Color.Black)
+
+                        // Total Bayar Box (Pure B&W)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, Color.Black)
+                                .background(Color.White)
+                                .padding(12.dp)
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -228,34 +271,28 @@ fun ReceiptPreviewDialog(
                                     Text(
                                         text = "TOTAL BAYAR",
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = Color(0xFF0F172A),
+                                        color = Color.Black,
                                         fontWeight = FontWeight.Bold
                                     )
-                                    Surface(
-                                        color = CashGreenBg,
-                                        shape = MaterialTheme.shapes.extraSmall
-                                    ) {
-                                        Text(
-                                            text = "LUNAS (${transaction.paymentMethodEnum().label})",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = CashGreen,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
+                                    Text(
+                                        text = "STATUS: LUNAS (${transaction.paymentMethodEnum().label})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.Black,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                                 Text(
                                     text = formatRupiah(transaction.grossAmount),
                                     style = MonoAmountLarge,
-                                    color = Color(0xFFD95306)
+                                    color = Color.Black
                                 )
                             }
                         }
 
                         Text(
-                            text = "Terima kasih atas kepercayaan Anda.\nSimpan resi ini sebagai bukti pembayaran servis.",
+                            text = "Terima kasih atas kepercayaan Anda.\nSimpan resi ini sebagai bukti pembayaran servis yang sah.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF64748B),
+                            color = Color(0xFF444444),
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -267,7 +304,7 @@ fun ReceiptPreviewDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
                             shape = MaterialTheme.shapes.small
                         )
                         .padding(10.dp),
@@ -277,17 +314,16 @@ fun ReceiptPreviewDialog(
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Privasi terjaga: harga beli part, kas kios, upah pekerja & bagi hasil partner otomatis disembunyikan.",
+                        text = "Privasi terjaga: status Stok/Beli Baru, harga beli internal, kas kios, upah pekerja & bagi hasil partner otomatis disembunyikan.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
 
-                // Print & Save PDF Actions
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -298,6 +334,7 @@ fun ReceiptPreviewDialog(
                             savePdfLauncher.launch(fileName)
                         },
                         shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -337,7 +374,7 @@ fun ReceiptPreviewDialog(
 }
 
 @Composable
-private fun ReceiptInfoRow(label: String, value: String) {
+private fun ReceiptInfoRowBw(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -346,13 +383,37 @@ private fun ReceiptInfoRow(label: String, value: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = Color(0xFF64748B)
+            color = Color(0xFF444444)
         )
         Text(
             text = value,
             style = MonoAmountSmall,
-            color = Color(0xFF0F172A),
-            fontWeight = FontWeight.SemiBold
+            color = Color.Black,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun ReceiptItemRowBw(label: String, amountText: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.Black,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp)
+        )
+        Text(
+            text = amountText,
+            style = MonoAmountSmall,
+            color = Color.Black,
+            fontWeight = FontWeight.Bold
         )
     }
 }

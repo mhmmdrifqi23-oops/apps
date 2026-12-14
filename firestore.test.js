@@ -45,14 +45,16 @@ function buildValidTransaction(userId, overrides = {}) {
     receiptNumber: "KK-261214-101",
     customerOrPlate: "B 1234 XYZ / Pak Budi",
     serviceDescription: "Ganti Ball Joint & Tie Rod Kiri",
+    serviceFee: 250000,
     grossAmount: 850000,
-    paymentMethod: "CASH",
+    paymentMethod: "QRIS",
     inputBy: "SAYA",
     parts: [
-      { name: "Ball Joint", sourceType: "BUY_NEW", buyPrice: 220000 },
-      { name: "Tie Rod End", sourceType: "STOCK", buyPrice: 0 },
+      { name: "Ball Joint", sourceType: "BUY_NEW", buyPrice: 220000, customerPrice: 350000 },
+      { name: "Tie Rod End", sourceType: "STOCK", buyPrice: 0, customerPrice: 250000 },
     ],
     totalPartsCost: 220000,
+    totalCustomerPartsPrice: 600000,
     kioskFee: 50000,
     workerShare: 100000,
     netProfit: 480000,
@@ -60,6 +62,7 @@ function buildValidTransaction(userId, overrides = {}) {
     myShareAmount: 240000,
     partnerShareAmount: 240000,
     settlementStatus: "PENDING",
+    proofImageBase64: "dGVzdF9wcm9vZl9qcGVn",
     transactionDateMillis: Date.now(),
     createdAt: now,
     updatedAt: now,
@@ -101,7 +104,6 @@ test("Authenticated owner: valid WorkshopProfile create & partial update succeed
     })
   );
 
-  // Immutable createdAt cannot be modified
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
       createdAt: new Date(Date.now() - 500),
@@ -110,21 +112,26 @@ test("Authenticated owner: valid WorkshopProfile create & partial update succeed
   );
 });
 
-test("Authenticated owner: valid WorkshopTransaction create, list, settlement update, and delete succeed", async () => {
+test("Authenticated owner: valid WorkshopTransaction with customer part prices, serviceFee, and proof photo succeeds", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
 
-  // Create transaction matching Kotlin payload (no "id" key)
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_001")
       .set(buildValidTransaction(ALICE_UID))
   );
 
-  // List subcollection (matches WorkshopRepository.observeTransactions)
+  // Also test transaction without optional proofImageBase64
+  const txNoProof = buildValidTransaction(ALICE_UID);
+  delete txNoProof.proofImageBase64;
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_002")
+      .set(txNoProof)
+  );
+
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("transactions").get()
   );
 
-  // Partial settlement status update
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_001")
       .update({
@@ -133,34 +140,34 @@ test("Authenticated owner: valid WorkshopTransaction create, list, settlement up
       })
   );
 
-  // Delete transaction
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_001").delete()
   );
 });
 
-test("Security bounds: reject ghost fields, extra @DocumentId 'id', invalid enums, and future timestamps", async () => {
+test("Security bounds: reject ghost fields, oversized proofImageBase64, invalid enums, and future timestamps", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
 
-  // Reject @DocumentId 'id' inside document body
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_bad_id")
       .set(buildValidTransaction(ALICE_UID, { id: "tx_bad_id" }))
   );
 
-  // Reject ghost field
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_ghost")
       .set(buildValidTransaction(ALICE_UID, { isAdmin: true }))
   );
 
-  // Reject invalid paymentMethod
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_huge_img")
+      .set(buildValidTransaction(ALICE_UID, { proofImageBase64: "A".repeat(360000) }))
+  );
+
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_enum")
       .set(buildValidTransaction(ALICE_UID, { paymentMethod: "BITCOIN" }))
   );
 
-  // Reject tampered future timestamp
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_future")
       .set(buildValidTransaction(ALICE_UID, { createdAt: new Date(Date.now() + 60000) }))
