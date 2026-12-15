@@ -1,5 +1,7 @@
 package com.example.ui.viewmodel
 
+import android.content.Context
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -17,6 +19,7 @@ import com.example.data.model.WorkshopProfile
 import com.example.data.model.WorkshopTransaction
 import com.example.data.repository.DraftPreferencesRepository
 import com.example.data.repository.WorkshopRepository
+import com.example.data.util.ImageProofUtils
 import com.example.data.util.calculateWorkshopSplit
 import com.example.data.util.generateReceiptNumber
 import com.example.data.util.groupTransactionsByWeek
@@ -139,6 +142,9 @@ class KasKakiViewModel(
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
 
+    private val _isProcessingProofImage = MutableStateFlow(false)
+    val isProcessingProofImage: StateFlow<Boolean> = _isProcessingProofImage.asStateFlow()
+
     private val _lastAutoSaveLabel = MutableStateFlow("Draf siap")
     val lastAutoSaveLabel: StateFlow<String> = _lastAutoSaveLabel.asStateFlow()
 
@@ -241,6 +247,23 @@ class KasKakiViewModel(
 
     fun setProofImageBase64(base64: String) {
         mutateDraft { it.copy(proofImageBase64 = base64) }
+    }
+
+    fun processProofImageUri(context: Context, uri: Uri) {
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            _isProcessingProofImage.value = true
+            ImageProofUtils.compressUriToBase64(appContext, uri)
+                .onSuccess { base64 ->
+                    setProofImageBase64(base64)
+                    _feedbackMessage.value = "Foto bukti transaksi berhasil dilampirkan."
+                }
+                .onFailure { err ->
+                    Log.e(TAG, "Gagal memproses foto bukti dari URI: $uri", err)
+                    _feedbackMessage.value = err.localizedMessage ?: "Gagal memproses foto bukti."
+                }
+            _isProcessingProofImage.value = false
+        }
     }
 
     fun clearProofImage() {

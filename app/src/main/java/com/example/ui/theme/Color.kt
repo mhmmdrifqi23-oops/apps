@@ -2,16 +2,16 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Light Scheme - Pastel Pink & Crisp White (High-Contrast Accessible)
-val RosePrimary = Color(0xFFC83771)         // Deep Rose Pink (WCAG AA+ with White text)
+// Light Scheme - High-Contrast Pastel Pink & Crisp White (Feminine & Professional)
+val RosePrimary = Color(0xFFC82368)         // Vivid Berry-Rose (High contrast with White text)
 val OnRosePrimary = Color(0xFFFFFFFF)
-val RosePrimaryContainer = Color(0xFFFFDCE9) // Soft Pastel Pink
-val OnRosePrimaryContainer = Color(0xFF5A0B2B)
+val RosePrimaryContainer = Color(0xFFFFDCE9) // Soft Sakura Pink
+val OnRosePrimaryContainer = Color(0xFF4D0824)
 
-val BerrySecondary = Color(0xFF8C365C)      // Muted Berry Plum
+val BerrySecondary = Color(0xFF3B0D24)      // Deep Plum-Wine Contrast Accent
 val OnBerrySecondary = Color(0xFFFFFFFF)
-val BerrySecondaryContainer = Color(0xFFFCE8F0)
-val OnBerrySecondaryContainer = Color(0xFF471229)
+val BerrySecondaryContainer = Color(0xFFFDE6F0)
+val OnBerrySecondaryContainer = Color(0xFF3B0D24)
 
 val MintTertiary = Color(0xFF0E7C6B)        // Balanced Teal for settled status
 val OnMintTertiary = Color(0xFFFFFFFF)
@@ -23,14 +23,14 @@ val OnAlertRed = Color(0xFFFFFFFF)
 val AlertRedContainer = Color(0xFFFFE4E6)
 val OnAlertRedContainer = Color(0xFF4C0519)
 
-val PastelBackground = Color(0xFFFFF7FA)    // Ultra-soft Blush White
-val PastelOnBackground = Color(0xFF2B141E)  // Deep Plum-Charcoal Ink
+val PastelBackground = Color(0xFFFFECF3)    // Distinct Soft Blush Backdrop (separates cleanly from White cards)
+val PastelOnBackground = Color(0xFF230916)  // Deep Plum-Charcoal Ink
 val CrispSurface = Color(0xFFFFFFFF)        // Pure White Cards
-val CrispOnSurface = Color(0xFF2B141E)
-val SoftPinkSurfaceVariant = Color(0xFFFCEBF2)
-val SoftPinkOnSurfaceVariant = Color(0xFF6B4858)
-val SoftPinkOutline = Color(0xFFE9AFC5)
-val SoftPinkOutlineVariant = Color(0xFFF5D5E2)
+val CrispOnSurface = Color(0xFF230916)
+val SoftPinkSurfaceVariant = Color(0xFFFFE0EC)
+val SoftPinkOnSurfaceVariant = Color(0xFF62384B)
+val SoftPinkOutline = Color(0xFFE393B3)
+val SoftPinkOutlineVariant = Color(0xFFF3C6D8)
 
 // Dark Scheme Fallback
 val DarkRosePrimary = Color(0xFFFF8AB7)

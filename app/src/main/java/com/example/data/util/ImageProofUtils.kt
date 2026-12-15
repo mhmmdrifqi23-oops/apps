@@ -3,7 +3,11 @@ package com.example.data.util
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import android.util.Base64
 import android.util.LruCache
 import androidx.compose.runtime.Composable
@@ -37,43 +41,116 @@ object ImageProofUtils {
     suspend fun compressUriToBase64(context: Context, uri: Uri): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    BitmapFactory.decodeStream(stream, null, bounds)
-                } ?: error("Gagal membaca gambar yang dipilih.")
+                val decoded = decodeScaledBitmap(context, uri)
+                    ?: error("Gagal membaca gambar yang dipilih. Pastikan file berupa foto yang valid.")
 
-                val maxSide = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
-                var sampleSize = 1
-                while (maxSide / sampleSize > MAX_DIMENSION * 2) {
-                    sampleSize *= 2
-                }
-
-                val decodeOpts = BitmapFactory.Options().apply {
-                    inSampleSize = sampleSize
-                }
-                val rawBitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
-                    BitmapFactory.decodeStream(stream, null, decodeOpts)
-                } ?: error("Gambar tidak dapat diproses.")
-
-                val scaledBitmap = scaleDownIfNeeded(rawBitmap, MAX_DIMENSION)
-                if (scaledBitmap !== rawBitmap) {
-                    rawBitmap.recycle()
+                val scaledBitmap = scaleDownIfNeeded(decoded, MAX_DIMENSION)
+                if (scaledBitmap !== decoded) {
+                    decoded.recycle()
                 }
 
                 val out = ByteArrayOutputStream()
-                var quality = 68
+                var quality = 72
                 scaledBitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
-                while (out.size() > MAX_BYTES && quality > 30) {
+                while (out.size() > MAX_BYTES && quality > 28) {
                     out.reset()
                     quality -= 12
                     scaledBitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
                 }
                 scaledBitmap.recycle()
 
+                cleanupTempCameraFileIfNeeded(context, uri)
+
                 val bytes = out.toByteArray()
+                if (bytes.isEmpty()) error("Hasil kompresi gambar kosong.")
                 Base64.encodeToString(bytes, Base64.NO_WRAP)
             }
         }
+
+    private fun decodeScaledBitmap(context: Context, uri: Uri): Bitmap? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val imageDecoderBitmap = runCatching {
+                val source = ImageDecoder.createSource(context.contentResolver, uri)
+                ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    val w = info.size.width
+                    val h = info.size.height
+                    if (w > MAX_DIMENSION || h > MAX_DIMENSION) {
+                        val ratio = MAX_DIMENSION.toFloat() / maxOf(w, h).coerceAtLeast(1).toFloat()
+                        val targetW = (w * ratio).toInt().coerceAtLeast(1)
+                        val targetH = (h * ratio).toInt().coerceAtLeast(1)
+                        decoder.setTargetSize(targetW, targetH)
+                    }
+                }
+            }.getOrNull()
+            if (imageDecoderBitmap != null) return imageDecoderBitmap
+        }
+
+        return decodeWithBitmapFactory(context, uri)
+    }
+
+    private fun decodeWithBitmapFactory(context: Context, uri: Uri): Bitmap? {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val opened = resolver.openInputStream(uri)?.use { stream ->
+            // BitmapFactory.decodeStream returns null when inJustDecodeBounds = true; that is normal.
+            BitmapFactory.decodeStream(stream, null, bounds)
+            true
+        } ?: false
+        if (!opened) return null
+
+        val maxSide = maxOf(bounds.outWidth, bounds.outHeight)
+        var sampleSize = 1
+        if (maxSide > 0) {
+            while (maxSide / sampleSize > MAX_DIMENSION * 2) {
+                sampleSize *= 2
+            }
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val bitmap = resolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOpts)
+        } ?: return null
+
+        val rotationDegrees = readExifRotationDegrees(context, uri)
+        if (rotationDegrees == 0f) return bitmap
+
+        val matrix = Matrix().apply { postRotate(rotationDegrees) }
+        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (rotated !== bitmap) {
+            bitmap.recycle()
+        }
+        return rotated
+    }
+
+    private fun readExifRotationDegrees(context: Context, uri: Uri): Float {
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                val exif = ExifInterface(stream)
+                when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } ?: 0f
+        }.getOrDefault(0f)
+    }
+
+    private fun cleanupTempCameraFileIfNeeded(context: Context, uri: Uri) {
+        runCatching {
+            if (uri.authority == "${context.packageName}.fileprovider") {
+                val name = uri.lastPathSegment ?: return
+                val tempFile = File(File(context.cacheDir, "camera_proofs"), name)
+                if (tempFile.exists()) {
+                    tempFile.delete()
+                }
+            }
+        }
+    }
 
     fun getCachedBitmap(base64: String): ImageBitmap? {
         if (base64.isBlank()) return null

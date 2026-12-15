@@ -71,7 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.DraftPartItem
 import com.example.data.model.InputBy
 import com.example.data.model.PartSourceType
@@ -111,7 +112,6 @@ import com.example.ui.theme.QrisBlue
 import com.example.ui.theme.StockTeal
 import com.example.ui.theme.StockTealBg
 import com.example.ui.viewmodel.KasKakiViewModel
-import kotlinx.coroutines.launch
 
 private val SERVICE_PRESETS = listOf(
     "Tie Rod",
@@ -267,25 +267,21 @@ private fun CustomerAndPaymentCard(
     viewModel: KasKakiViewModel
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
-    var isProcessingPhoto by remember { mutableStateOf(false) }
+    var pendingCameraUriStr by rememberSaveable { mutableStateOf<String?>(null) }
+    val isProcessingPhoto by viewModel.isProcessingProofImage.collectAsStateWithLifecycle()
     var showZoomDialog by remember { mutableStateOf(false) }
 
     val proofBitmap = rememberDecodedProofBitmap(draft.proofImageBase64)
 
     fun handlePickedUri(uri: Uri) {
-        scope.launch {
-            isProcessingPhoto = true
-            ImageProofUtils.compressUriToBase64(context, uri)
-                .onSuccess { base64 ->
-                    viewModel.setProofImageBase64(base64)
-                    viewModel.showFeedbackMessage("Foto bukti transaksi berhasil dilampirkan.")
-                }
-                .onFailure { err ->
-                    viewModel.showFeedbackMessage(err.localizedMessage ?: "Gagal memproses foto bukti.")
-                }
-            isProcessingPhoto = false
+        viewModel.processProofImageUri(context, uri)
+    }
+
+    val legacyGalleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            handlePickedUri(uri)
         }
     }
 
@@ -300,20 +296,33 @@ private fun CustomerAndPaymentCard(
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
-        val uri = pendingCameraUri
+        val uri = pendingCameraUriStr?.let { runCatching { Uri.parse(it) }.getOrNull() }
         if (success && uri != null) {
             handlePickedUri(uri)
+        } else if (success) {
+            viewModel.showFeedbackMessage("Foto kamera tidak ditemukan, silakan coba ulangi.")
         }
-        pendingCameraUri = null
+        pendingCameraUriStr = null
+    }
+
+    fun launchCameraCapture() {
+        runCatching {
+            val uri = ImageProofUtils.createCameraProofUri(context)
+            pendingCameraUriStr = uri.toString()
+            takePictureLauncher.launch(uri)
+        }.onFailure { err ->
+            pendingCameraUriStr = null
+            viewModel.showFeedbackMessage(
+                err.localizedMessage ?: "Tidak dapat membuka aplikasi kamera pada perangkat ini."
+            )
+        }
     }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            val uri = ImageProofUtils.createCameraProofUri(context)
-            pendingCameraUri = uri
-            takePictureLauncher.launch(uri)
+            launchCameraCapture()
         } else {
             viewModel.showFeedbackMessage("Izin kamera ditolak. Anda masih bisa memilih foto dari galeri.")
         }
@@ -568,9 +577,7 @@ private fun CustomerAndPaymentCard(
                                 Manifest.permission.CAMERA
                             ) == PackageManager.PERMISSION_GRANTED
                             if (hasCamPerm) {
-                                val uri = ImageProofUtils.createCameraProofUri(context)
-                                pendingCameraUri = uri
-                                takePictureLauncher.launch(uri)
+                                launchCameraCapture()
                             } else {
                                 cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                             }
@@ -593,9 +600,19 @@ private fun CustomerAndPaymentCard(
 
                     OutlinedButton(
                         onClick = {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
+                            runCatching {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }.onFailure {
+                                runCatching {
+                                    legacyGalleryLauncher.launch("image/*")
+                                }.onFailure { err ->
+                                    viewModel.showFeedbackMessage(
+                                        err.localizedMessage ?: "Tidak dapat membuka galeri gambar."
+                                    )
+                                }
+                            }
                         },
                         enabled = !isProcessingPhoto,
                         shape = MaterialTheme.shapes.small,
